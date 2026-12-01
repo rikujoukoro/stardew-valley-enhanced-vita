@@ -1,5 +1,5 @@
 diff --git a/StardewValley/Game1.cs b/StardewValley/Game1.cs
-index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc669d6f4d 100644
+index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..547af8ed914251dce5c21dd142a71a7179871048 100644
 --- a/StardewValley/Game1.cs
 +++ b/StardewValley/Game1.cs
 @@ -1,8 +1,6 @@
@@ -2203,7 +2203,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  			if (hooks.OnRendering(RenderSteps.World_AlwaysFront, spriteBatch, time, target_screen))
  			{
  				for (int l = 0; l < currentLocation.alwaysFrontLayers.Count; l++)
-@@ -13822,6 +15018,408 @@ public class Game1 : InstanceGame
+@@ -13822,6 +15018,428 @@ public class Game1 : InstanceGame
  		hooks.OnRendered(RenderSteps.World, spriteBatch, time, target_screen);
  	}
  
@@ -2280,6 +2280,15 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
 +	private bool VitaPrepareBackLayerCache(RenderTarget2D target_screen)
 +	{
 +		_vitaBackCacheFrame++;
++		if (_vitaBackCache != null && !_vitaBackCache.IsDisposed && VitaPlatform.GraphicsFreeKB() < VitaPicturesFloorKB)
++		{
++			// Port: the pool is nearly empty (online co-op puts farmhands, their textures and their locations on the same
++			// budget), so the picture goes back to it and the layers are drawn tile by tile until VitaRoomForPicture says
++			// there is room again: holding it was taking the memory the next texture needed.
++			_vitaBackCache.Dispose();
++			_vitaBackCache = null;
++			return false;
++		}
 +		if (!VitaPlatform.IsVita || VitaPlatform.TileBackLayers || VitaDebugMenu.NoCachedPictures || takingMapScreenshot || LocalMultiplayer.IsLocalMultiplayer() || currentLocation == null || currentLocation.Map == null || currentLocation.backgroundLayers.Count == 0 || !(mapDisplayDevice is LowRamDisplayDevice) || _vitaBackCacheFrame < _vitaBackCacheOffUntil)
 +		{
 +			return false;
@@ -2473,6 +2482,13 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
 +	private bool VitaPrepareGroundCache(VitaGroundCache cache, RenderTarget2D target_screen)
 +	{
 +		cache.Frame++;
++		if (cache.Target != null && !cache.Target.IsDisposed && VitaPlatform.GraphicsFreeKB() < VitaPicturesFloorKB)
++		{
++			// Port: as in VitaPrepareBackLayerCache: give the picture back when the pool is nearly empty (online co-op).
++			cache.Target.Dispose();
++			cache.Target = null;
++			return false;
++		}
 +		if (!VitaPlatform.IsVita || VitaDebugMenu.NoCachedPictures || takingMapScreenshot || LocalMultiplayer.IsLocalMultiplayer() || currentLocation == null || currentLocation.Map == null || currentLocation.terrainFeatures.Length == 0 || currentLocation is VolcanoDungeon || isFestival() || cache.Frame < cache.OffUntil)
 +		{
 +			return false;
@@ -2582,6 +2598,10 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
 +		return true;
 +	}
 +
++	/// <summary>Port: free vitaGL memory, in KB, below which a cached picture is given back to the pool (online co-op ran it
++	/// dry: issue #23); VitaRoomForPicture wants this much spare on top of a picture before it builds one.</summary>
++	private const int VitaPicturesFloorKB = 6144;
++
 +	/// <summary>Port: whether vitaGL has room for a cached picture of this size with 6 MB to spare (it takes the game down when it runs out), counting the memory of the picture it replaces (<paramref name="replaced" />, freed first: the two camera distances size them differently); otherwise that picture stays off and its sprites are drawn as before.</summary>
 +	private static bool VitaRoomForPicture(int width, int height, RenderTarget2D replaced)
 +	{
@@ -2590,7 +2610,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
 +		{
 +			kb -= replaced.Width * replaced.Height * 4 / 1024;
 +		}
-+		return VitaPlatform.GraphicsFreeKB() >= kb + 6144;
++		return VitaPlatform.GraphicsFreeKB() >= kb + VitaPicturesFloorKB;
 +	}
 +
 +	/// <summary>Port: the picture <see cref="VitaPrepareGroundCache" /> readied, where its sprites would go.</summary>
@@ -2612,7 +2632,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  	public virtual void DrawCharacterEmotes(GameTime time, RenderTarget2D target_screen)
  	{
  		if (!eventUp || currentLocation.currentEvent == null)
-@@ -13842,7 +15440,9 @@ public class Game1 : InstanceGame
+@@ -13842,7 +15460,9 @@ public class Game1 : InstanceGame
  		{
  			spriteBatch.Begin(SpriteSortMode.Deferred, lightingBlend, SamplerState.LinearClamp, null, null);
  			Viewport vp = GraphicsDevice.Viewport;
@@ -2623,7 +2643,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  			GraphicsDevice.Viewport = vp;
  			float render_zoom = options.lightingQuality / 2;
  			if (useUnscaledLighting)
-@@ -14012,15 +15612,25 @@ public class Game1 : InstanceGame
+@@ -14012,15 +15632,25 @@ public class Game1 : InstanceGame
  				bool isGreenRain = IsGreenRainingHere();
  				Microsoft.Xna.Framework.Color rainColor = (isGreenRain ? Microsoft.Xna.Framework.Color.LimeGreen : Microsoft.Xna.Framework.Color.White);
  				int vibrancy = ((!isGreenRain) ? 1 : 2);
@@ -2650,7 +2670,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		hooks.OnRendered(RenderSteps.World_Weather, spriteBatch, time, target_screen);
  		spriteBatch.End();
  	}
-@@ -14047,6 +15657,11 @@ public class Game1 : InstanceGame
+@@ -14047,6 +15677,11 @@ public class Game1 : InstanceGame
  				spriteBatch.End();
  			}
  		}
@@ -2662,7 +2682,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  	}
  
  	public virtual void DrawSplitScreenWindow()
-@@ -14119,6 +15734,17 @@ public class Game1 : InstanceGame
+@@ -14119,6 +15754,17 @@ public class Game1 : InstanceGame
  		return false;
  	}
  
@@ -2680,7 +2700,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  	protected virtual void drawHUD()
  	{
  		if (eventUp || farmEvent != null)
-@@ -14126,7 +15752,10 @@ public class Game1 : InstanceGame
+@@ -14126,7 +15772,10 @@ public class Game1 : InstanceGame
  			return;
  		}
  		float modifier = 0.625f;
@@ -2692,7 +2712,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		if (isOutdoorMapSmallerThanViewport())
  		{
  			topOfBar.X = Math.Min(topOfBar.X, -viewport.X + currentLocation.map.Layers[0].LayerWidth * 64 - 48);
-@@ -14138,8 +15767,8 @@ public class Game1 : InstanceGame
+@@ -14138,8 +15787,8 @@ public class Game1 : InstanceGame
  		}
  		spriteBatch.Draw(mouseCursors, topOfBar, new Microsoft.Xna.Framework.Rectangle(256, 408, 12, 16), Microsoft.Xna.Framework.Color.White, 0f, Vector2.Zero, 4f, SpriteEffects.None, 1f);
  		spriteBatch.Draw(mouseCursors, new Microsoft.Xna.Framework.Rectangle((int)topOfBar.X, (int)(topOfBar.Y + 64f), 48, graphics.GraphicsDevice.Viewport.GetTitleSafeArea().Bottom - 64 - 16 - (int)(topOfBar.Y + 64f - 8f)), new Microsoft.Xna.Framework.Rectangle(256, 424, 12, 16), Microsoft.Xna.Framework.Color.White);
@@ -2703,7 +2723,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		if ((float)getOldMouseX() >= topOfBar.X && (float)getOldMouseY() >= topOfBar.Y)
  		{
  			drawWithBorder((int)Math.Max(0f, player.Stamina) + "/" + player.MaxStamina, Microsoft.Xna.Framework.Color.Black * 0f, Microsoft.Xna.Framework.Color.White, topOfBar + new Vector2(0f - dialogueFont.MeasureString("999/999").X - 16f - (float)(showingHealth ? 64 : 0), 64f));
-@@ -14162,13 +15791,14 @@ public class Game1 : InstanceGame
+@@ -14162,13 +15811,14 @@ public class Game1 : InstanceGame
  		{
  			showingHealthBar = true;
  			showingHealth = true;
@@ -2721,7 +2741,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  			Microsoft.Xna.Framework.Rectangle health_bar_rect = new Microsoft.Xna.Framework.Rectangle((int)topOfBar.X + 12, (int)topOfBar.Y + 16 + 32 + bar_full_height - height, 24, height);
  			c = Utility.getRedToGreenLerpColor((float)player.health / (float)player.maxHealth);
  			spriteBatch.Draw(staminaRect, health_bar_rect, staminaRect.Bounds, c, 0f, Vector2.Zero, SpriteEffects.None, 1f);
-@@ -15862,6 +17492,7 @@ public class Game1 : InstanceGame
+@@ -15862,6 +17512,7 @@ public class Game1 : InstanceGame
  
  	public virtual void ResetGameStateOnTitleScreen()
  	{
@@ -2729,7 +2749,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		LocalizedContentManager.localizedAssetNames.Clear();
  		Event.invalidFestivals.Clear();
  		NPC.invalidDialogueFiles.Clear();
-@@ -15970,14 +17601,23 @@ public class Game1 : InstanceGame
+@@ -15970,14 +17621,23 @@ public class Game1 : InstanceGame
  		loadingMessage = "";
  		locationRequest = null;
  		warpingForForcedRemoteEvent = false;
@@ -2753,7 +2773,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		netWorldState = new NetRoot<NetWorldState>(new NetWorldState());
  		newDay = false;
  		nonWarpFade = false;
-@@ -16101,10 +17741,28 @@ public class Game1 : InstanceGame
+@@ -16101,10 +17761,28 @@ public class Game1 : InstanceGame
  		});
  		ItemRegistry.ResetCache();
  		Rumble.stopRumbling();
@@ -2782,7 +2802,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		if (game1.IsMainInstance)
  		{
  			foreach (Game1 instance in GameRunner.instance.gameInstances)
-@@ -16198,22 +17856,27 @@ public class Game1 : InstanceGame
+@@ -16198,22 +17876,27 @@ public class Game1 : InstanceGame
  	{
  		string filename = screenshot_name + ".png";
  		GetScreenshotRegion(screenshotLocation, out var start_x, out var start_y, out var width, out var height);
@@ -2813,7 +2833,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  				failed = true;
  			}
  			if (failed)
-@@ -16226,8 +17889,6 @@ public class Game1 : InstanceGame
+@@ -16226,8 +17909,6 @@ public class Game1 : InstanceGame
  			}
  		}
  		while (failed);
@@ -2822,7 +2842,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  		xTile.Dimensions.Rectangle old_viewport = viewport;
  		bool old_display_hud = displayHUD;
  		takingMapScreenshot = true;
-@@ -16236,13 +17897,18 @@ public class Game1 : InstanceGame
+@@ -16236,13 +17917,18 @@ public class Game1 : InstanceGame
  		RenderTarget2D cached_lightmap = _lightmap;
  		_lightmap = null;
  		bool fail = false;
@@ -2841,7 +2861,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  				for (int x_offset = 0; x_offset < chunks_wide; x_offset++)
  				{
  					int current_width = scaled_chunk_size;
-@@ -16259,7 +17925,6 @@ public class Game1 : InstanceGame
+@@ -16259,7 +17945,6 @@ public class Game1 : InstanceGame
  					}
  					if (current_height > 0 && current_width > 0)
  					{
@@ -2849,7 +2869,7 @@ index 6b17fd4ed6fe3ed7579689ed28c0be53cbded531..a4ffee335c943bb7bacecd97c9a89adc
  						RenderTarget2D render_target = new RenderTarget2D(graphics.GraphicsDevice, chunk_size, chunk_size, mipMap: false, SurfaceFormat.Color, DepthFormat.None, 0, RenderTargetUsage.DiscardContents);
  						viewport = new xTile.Dimensions.Rectangle(x_offset * chunk_size + start_x, y_offset * chunk_size + start_y, chunk_size, chunk_size);
  						_draw(currentGameTime, render_target);
-@@ -16271,33 +17936,39 @@ public class Game1 : InstanceGame
+@@ -16271,33 +17956,39 @@ public class Game1 : InstanceGame
  						spriteBatch.End();
  						render_target.Dispose();
  						GraphicsDevice.SetRenderTarget(null);
