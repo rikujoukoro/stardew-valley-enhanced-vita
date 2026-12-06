@@ -1,5 +1,5 @@
 diff --git a/StardewValley.Menus/CoopMenu.cs b/StardewValley.Menus/CoopMenu.cs
-index 15df0e695637a478be3eef1557f00f3b8c7fe7a4..fe8abd02979170645d77d0fae88b034f069704c1 100644
+index 15df0e695637a478be3eef1557f00f3b8c7fe7a4..8889d7f0a2db7c41cc7df1b7107c4530f3064250 100644
 --- a/StardewValley.Menus/CoopMenu.cs
 +++ b/StardewValley.Menus/CoopMenu.cs
 @@ -296,6 +296,8 @@ public class CoopMenu : LoadGameMenu
@@ -25,11 +25,22 @@ index 15df0e695637a478be3eef1557f00f3b8c7fe7a4..fe8abd02979170645d77d0fae88b034f
  		populateClickableComponentList();
  	}
  
-@@ -690,18 +697,18 @@ public class CoopMenu : LoadGameMenu
+@@ -690,18 +697,29 @@ public class CoopMenu : LoadGameMenu
  
  	private void enterIPPressed()
  	{
 -		string last_entered_ip = "";
++		if (VitaPlatform.IsVita)
++		{
++			// Port: a browser for the hosts on this network; the address typed by hand is one button away.
++			setMenu(new VitaLanScanMenu(this, enterIPAddressPressed));
++			return;
++		}
++		enterIPAddressPressed();
++	}
++
++	private void enterIPAddressPressed()
++	{
 +		string default_text = "";
  		try
  		{
@@ -47,7 +58,7 @@ index 15df0e695637a478be3eef1557f00f3b8c7fe7a4..fe8abd02979170645d77d0fae88b034f
  		{
  			try
  			{
-@@ -718,7 +725,7 @@ public class CoopMenu : LoadGameMenu
+@@ -718,7 +736,7 @@ public class CoopMenu : LoadGameMenu
  				address = "localhost";
  			}
  			setMenu(new FarmhandMenu(Game1.multiplayer.InitClient(new LidgrenClient(address))));
@@ -56,7 +67,7 @@ index 15df0e695637a478be3eef1557f00f3b8c7fe7a4..fe8abd02979170645d77d0fae88b034f
  	}
  
  	private void enterInviteCodePressed()
-@@ -757,7 +764,13 @@ public class CoopMenu : LoadGameMenu
+@@ -757,7 +775,13 @@ public class CoopMenu : LoadGameMenu
  
  	public virtual void SetTab(Tab newTab, bool playSound = true)
  	{
